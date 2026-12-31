@@ -425,7 +425,7 @@ rename_gff_seqids.py --fasta genome_excluded.fa.gz --gff genes.gff3.gz  # or use
 The log gives the removed sequences, their length range and the coding genes and transcripts on
 them, genes being the better measure of the training data lost as GeenuFF exports one transcript
 per gene. The FASTA file is read in fixed-size chunks, so a sequence written on one line is never
-held in memory whole.
+held in memory whole. Comment lines (starting with `;`) before the first sequence are not copied.
 
 Lines on a kept sequence whose parents all lie on removed ones, through any number of Parent steps,
 are left out as well and counted in the log; a line naming only some of them keeps the others as

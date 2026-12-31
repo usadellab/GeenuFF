@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, BinaryIO, Protocol, TextIO, TypeVar
 
 from zlib_ng import gzip_ng_threaded
 
-from geenuff.parsing.fastahelper import DamagedFile, FastaFormatError, FastaParser, detect_format, text_or_gzip_open
+from geenuff.parsing.fastahelper import (DamagedFile, FastaFormatError, FastaParser, detect_format, first_fasta_chunk,
+                                         text_or_gzip_open)
 from geenuff.parsing.gffhelper import GFFObject, GFFParser
 
 if TYPE_CHECKING:
@@ -324,8 +325,9 @@ def is_gtf_name(path: str) -> bool:
 def require_fasta_and_gff(parser: argparse.ArgumentParser, fasta: str | None, gff: str | None) -> None:
     """Stops with a usage error where the FASTA or GFF3 file name ends like the other kind's, as when
     the two are swapped, where the GFF3 file is a GTF file by its name or attributes, where the FASTA
-    file does not start with '>', or where the GFF3 file's first line that is no comment does not
-    have the 9 tab-separated columns of a feature line, e.g. 10 from a sequence ID holding a tab.
+    file does not start with '>' (after any comment lines starting with ';'), or where the GFF3 file's
+    first line that is no comment does not have the 9 tab-separated columns of a feature line, e.g. 10
+    from a sequence ID holding a tab.
     Either file may be None, for a script reading only the other."""
     fasta_named_gff = fasta and is_gff_name(fasta)
     gff_named_fasta = gff and is_fasta_name(gff)
@@ -339,7 +341,7 @@ def require_fasta_and_gff(parser: argparse.ArgumentParser, fasta: str | None, gf
         parser.error(f'"{gff}", given as the GFF3 file, is named like a GTF file. {GTF_HINT}')
     if fasta:
         with text_or_gzip_open(fasta, 'rb') as f:
-            if f.read(1) != b'>':
+            if not first_fasta_chunk(f).startswith(b'>'):
                 parser.error(f'"{fasta}" is no FASTA file: it does not start with ">"')
     if gff:
         with text_or_gzip_open(gff, 'rb') as f:
@@ -363,7 +365,8 @@ def open_out(path: str, compression: Compression | None, binary: bool = False) -
 
 
 def write_fasta_without(fasta_path: str, out_path: str, left_out: set[str], compression: Compression | None) -> None:
-    """Copies a FASTA file byte for byte, leaving out the sequences of the given IDs."""
+    """Copies a FASTA file byte for byte, leaving out the sequences of the given IDs and any comment
+    lines before the first sequence, which may describe the whole file."""
     keep = True
     with open_out(out_path, compression, binary=True) as f_out:
         for is_header, piece in FastaParser.pieces(fasta_path):

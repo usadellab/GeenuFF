@@ -2295,6 +2295,12 @@ def test_require_fasta_and_gff_stops_on_files_not_of_their_kind(tmp_path, capsys
     assert message in capsys.readouterr().err
 
 
+def test_require_fasta_and_gff_accepts_comment_lines_before_the_first_fasta_header(tmp_path):
+    fasta = tmp_path / 'genome.fa'
+    fasta.write_text(';a comment\n;another\n>Chr1\nACGT\n')
+    helpers.require_fasta_and_gff(argparse.ArgumentParser(), str(fasta), None)
+
+
 def test_gff_to_seqids():
     x = gffhelper.GFFParser.seqids('testdata/testerSl.gff3')
     assert x == {'NC_015438.2', 'NC_015439.2', 'NC_015440.2'}

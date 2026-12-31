@@ -38,6 +38,22 @@ def test_read_fasta_rejects_text_before_the_first_header(tmp_path):
         list(FastaParser.read_fasta(path))
 
 
+@pytest.mark.parametrize('file_format', ['text', 'gzip', 'zip'])
+@pytest.mark.parametrize('comments', [b';one\n', b';~schema: x\n;~version: 1\n;\n', b';one\r\n;>two\r\n'])
+def test_fasta_comment_lines_before_the_first_header_are_skipped(tmp_path, monkeypatch, comments, file_format):
+    path = write_as(tmp_path / 'genome.fa', comments + FASTA, file_format)
+    for chunk_size in range(1, len(comments + FASTA) + 1):  # chunks ending within and after a comment line
+        monkeypatch.setattr(fastahelper, 'FASTA_CHUNK_SIZE', chunk_size)
+        assert b''.join(piece for _, piece in FastaParser.pieces(path)) == FASTA
+        assert list(FastaParser.read_fasta(path)) == [('s1 first sequence', 'ACGTnn'), ('s2', 'AC')]
+
+
+def test_read_fasta_rejects_text_after_the_comment_lines(tmp_path):
+    path = write_as(tmp_path / 'genome.fa', b';one\ntext\n' + FASTA, 'text')
+    with pytest.raises(NoFastaHeader):
+        list(FastaParser.read_fasta(path))
+
+
 def test_read_fasta_rejects_an_id_given_twice(tmp_path):
     path = write_as(tmp_path / 'genome.fa', FASTA + b'>s1 again\nACGT\n', 'text')
     with pytest.raises(DuplicateSequenceID) as error:

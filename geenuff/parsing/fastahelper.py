@@ -43,7 +43,7 @@ class FastaFormatError(ValueError):
 
 
 class NoFastaHeader(FastaFormatError):
-    """A file not starting with '>'."""
+    """A file not starting with '>', after any comment lines starting with ';'."""
 
 
 class DuplicateSequenceID(FastaFormatError):
@@ -103,16 +103,30 @@ def _open_any(path: str, binary: bool) -> TextIO | BinaryIO:
     return open(path, 'rb' if binary else 'r')
 
 
+def first_fasta_chunk(f: BinaryIO) -> bytes:
+    """The first bytes, up to FASTA_CHUNK_SIZE, of a newly opened FASTA file, past any comment lines
+    (starting with ';') before its first header line; reading on from the file continues after them."""
+    chunk = f.read(FASTA_CHUNK_SIZE)
+    while chunk.startswith(b';'):
+        end = chunk.find(b'\n') + 1
+        if not end:  # a comment line reaching past the chunk
+            f.readline()
+        chunk = chunk[end:] if end else b''
+        chunk = chunk or f.read(FASTA_CHUNK_SIZE)
+    return chunk
+
+
 class FastaParser:
     @staticmethod
     def pieces(path: str) -> Iterator[tuple[bool, bytes]]:
         """Yields (whether it is a header line, piece) for a (gzipped) FASTA file, the pieces joined
         giving the file byte for byte: each header line whole, with its '>' and line break, and the
         sequence lines between them in pieces of up to FASTA_CHUNK_SIZE, line breaks included, so a
-        sequence is never held in memory whole.
+        sequence is never held in memory whole. Comment lines (starting with ';') before the first
+        header line are skipped.
 
         Raises:
-            NoFastaHeader: for a file not starting with '>'
+            NoFastaHeader: for a file not starting with '>', after any such comment lines
             DuplicateSequenceID: for an ID given twice
             FastaFormatError: for a header holding no ID (see header_id)
             DamagedFile: for a damaged gzipped or zipped file (see text_or_gzip_open)
@@ -129,7 +143,7 @@ class FastaParser:
 
         at_line_start, rest = True, b''
         with text_or_gzip_open(path, 'rb') as f:
-            chunk = f.read(FASTA_CHUNK_SIZE)
+            chunk = first_fasta_chunk(f)
             if chunk and not chunk.startswith(b'>'):
                 raise NoFastaHeader(f'"{path}" is no FASTA file: it does not start with ">"')
             while chunk:
